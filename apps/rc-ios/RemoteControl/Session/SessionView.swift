@@ -65,9 +65,9 @@ struct SessionView: View {
                             model: model,
                             screen: screen,
                             keyBarOpen: keyBarOpen && isStreaming,
-                            gamepadOpen: gamepadOpen && isStreaming,
                             dimmed: toolbarDimmed && isStreaming,
                             isStreaming: isStreaming,
+                            gamepadOpen: gamepadOpen && isStreaming,
                             onTouch: { wakeToolbar() },
                             onKeyboard: { toggleKeyBar() },
                             onGamepad: { toggleGamepad() }
