@@ -11,7 +11,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Action {
     Res(Res),
-    Fps(u8),
+    Fps(u16),
     Rate(u16),
     Sharp(bool),
     Relay(bool),

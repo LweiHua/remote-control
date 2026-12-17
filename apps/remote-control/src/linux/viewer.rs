@@ -46,7 +46,7 @@ pub struct ViewArgs {
     #[arg(long)]
     view_only: bool,
     #[arg(long,default_value_t=60,value_parser=clap::value_parser!(u8).range(1..=144))]
-    fps: u8,
+    fps: u16,
     #[arg(long)]
     seconds: Option<u64>,
 }

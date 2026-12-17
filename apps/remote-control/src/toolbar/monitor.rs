@@ -104,8 +104,8 @@ pub(super) fn validate_mon_draft(st: &State) -> Option<String> {
     if !res_ok {
         return Some(
             tr(
-                "分辨率范围：1280×720 到 3840×2160（横竖都可以）",
-                "Resolution: 1280×720 to 3840×2160 (landscape or portrait)",
+                "分辨率范围：1280×720 到 7680×4320（横竖都可以）",
+                "Resolution: 1280×720 to 7680×4320 (landscape or portrait)",
             )
             .into(),
         );
@@ -148,7 +148,7 @@ fn append_vd_create_panel(
         font: MonFont::Small,
     });
     let follow = quality::follow_vdisplay_spec();
-    let auto_lbl = tr("自动", "Auto");
+    let auto_lbl = tr("自动识别", "Auto-detect");
     let auto_spec = format!("{}×{} · {}Hz", follow.width, follow.height, follow.hz);
     let auto_lbl_w = c.text_width(auto_lbl, f_sm);
     let auto_spec_w = c.text_width(&auto_spec, f_xs);
@@ -208,12 +208,13 @@ fn append_vd_create_panel(
             center: false,
             font: MonFont::Small,
         });
-        let res_presets: [(u16, u16); 5] = [
+        let res_presets: [(u16, u16); 6] = [
             (1280, 720),
             (1920, 1080),
             (2560, 1440),
             (2560, 1600),
             (3840, 2160),
+            (7680, 4320),
         ];
         let mut rx = val_l;
         for (pw, ph) in res_presets {
@@ -235,6 +236,21 @@ fn append_vd_create_panel(
             });
             rx += cw + px(5);
         }
+        *y += ch + px(5);
+
+        // Auto-detect the controlling device's current resolution into the fields below.
+        let detect_lbl = tr("自动识别本机分辨率", "Detect this device");
+        let detect_w = c.text_width(detect_lbl, f_sm) + px(22);
+        elems.push(MonElem::Button {
+            r: rect(val_l, *y, val_l + detect_w, *y + ch),
+            radius: chip_r,
+            text: detect_lbl.into(),
+            action: MonAction::DetectDeviceResolution,
+            style: BtnStyle::Chip,
+            active: false,
+            disabled: false,
+            font: MonFont::Small,
+        });
         *y += ch + px(5);
 
         // Row 3: [W] × [H]
@@ -319,6 +335,39 @@ fn append_vd_create_panel(
             });
         }
         *y += px(16);
+    }
+
+    // 超级屏: blank the host's physical monitors (privacy screen) while this virtual display is in use.
+    {
+        let allowed = window::privacy_allowed();
+        let on = st.mon_blank_physical && allowed;
+        let label = if on {
+            tr("物理屏息屏：开", "Blank physical screen: On")
+        } else {
+            tr("物理屏息屏：关", "Blank physical screen: Off")
+        };
+        *y += px(6);
+        elems.push(MonElem::Button {
+            r: rect(row_l, *y, row_l + c.text_width(label, f_sm) + px(24), *y + ch),
+            radius: chip_r,
+            text: label.into(),
+            action: MonAction::ToggleBlankPhysical,
+            style: BtnStyle::Chip,
+            active: on,
+            disabled: !allowed,
+            font: MonFont::Small,
+        });
+        *y += ch + px(4);
+        if !allowed {
+            elems.push(MonElem::Text {
+                r: rect(val_l, *y, val_r, *y + px(16)),
+                text: tr("需将本设备加入对方「我的设备」后可用", "Add this device to the host's My Devices to use").into(),
+                color: pal.text3,
+                center: false,
+                font: MonFont::Tiny,
+            });
+            *y += px(16);
+        }
     }
 
     // Bottom button row

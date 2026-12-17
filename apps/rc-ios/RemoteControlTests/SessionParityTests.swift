@@ -48,14 +48,18 @@ final class SessionParityTests: XCTestCase {
             VirtualDisplaySpec(width: 720, height: 1280, hz: 60),
             VirtualDisplaySpec(width: 2160, height: 3840, hz: 240),
             VirtualDisplaySpec(width: 3840, height: 2160, hz: 240),
+            // 超级屏: 720p up to 8K.
+            VirtualDisplaySpec(width: 7680, height: 4320, hz: 60),
+            VirtualDisplaySpec(width: 4320, height: 7680, hz: 60),
         ] {
             XCTAssertTrue(spec.isValid)
         }
         for spec in [
             VirtualDisplaySpec(width: 719, height: 1280, hz: 60),
             VirtualDisplaySpec(width: 1000, height: 1279, hz: 60),
-            VirtualDisplaySpec(width: 2161, height: 3840, hz: 60),
-            VirtualDisplaySpec(width: 2160, height: 3841, hz: 60),
+            VirtualDisplaySpec(width: 4321, height: 7680, hz: 60),
+            VirtualDisplaySpec(width: 7680, height: 4321, hz: 60),
+            VirtualDisplaySpec(width: 7681, height: 4320, hz: 60),
             VirtualDisplaySpec(width: 720, height: 1280, hz: 59),
             VirtualDisplaySpec(width: 720, height: 1280, hz: 241),
         ] {
@@ -71,7 +75,9 @@ final class SessionParityTests: XCTestCase {
         XCTAssertEqual(VirtualDisplaySpec.followingController(width: 600, height: 800, hz: 42),
                        VirtualDisplaySpec(width: 1280, height: 720, hz: 60))
         XCTAssertEqual(VirtualDisplaySpec.followingController(width: 5000, height: 3000, hz: 300),
-                       VirtualDisplaySpec(width: 3840, height: 2160, hz: 240))
+                       VirtualDisplaySpec(width: 5000, height: 3000, hz: 240))
+        XCTAssertEqual(VirtualDisplaySpec.followingController(width: 9000, height: 6000, hz: 300),
+                       VirtualDisplaySpec(width: 7680, height: 4320, hz: 240))
         XCTAssertEqual(VirtualDisplaySpec.followingController(width: 0, height: 0, hz: 0), VirtualDisplaySpec())
     }
 

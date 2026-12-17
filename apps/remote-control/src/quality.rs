@@ -51,7 +51,7 @@ pub enum Res {
 pub struct Choice {
     pub res: Res,
     /// 0 = 自动.
-    pub fps: u8,
+    pub fps: u16,
     /// 0 = 自动.
     pub mbps: u16,
     /// 文字清晰: 4:4:4 if both ends can.
@@ -71,6 +71,8 @@ impl Res {
         match self {
             Res::Auto => crate::i18n::tr("自动", "Auto"),
             Res::Native => crate::i18n::tr("原生", "Native"),
+            Res::Short(4320) => "8K",
+            Res::Short(2160) => "4K",
             Res::Short(1440) => "1440p",
             Res::Short(1080) => "1080p",
             Res::Short(720) => "720p",
@@ -79,13 +81,30 @@ impl Res {
     }
 }
 
-/// The menu's chips, in order (0 = Auto).
-pub const RESOLUTIONS: [Res; 5] = [Res::Auto, Res::Native, Res::Short(1440), Res::Short(1080), Res::Short(720)];
-pub const FRAME_RATES: [u8; 5] = [0, 30, 60, 120, 144];
-pub const BITRATES: [u16; 6] = [0, 5, 10, 20, 40, 80];
+/// The menu's chips, in order (0 = Auto). 超级屏: 720p through 8K.
+pub const RESOLUTIONS: [Res; 7] = [
+    Res::Auto,
+    Res::Native,
+    Res::Short(4320),
+    Res::Short(2160),
+    Res::Short(1440),
+    Res::Short(1080),
+    Res::Short(720),
+];
+/// Selectable frame rates (0 = Auto), 30–500 fps. A 60 Hz panel may still be
+/// configured above its refresh rate.
+pub const FRAME_RATES: [u16; 8] = [0, 30, 60, 120, 144, 240, 360, 500];
+/// Selectable bitrate caps in Mbit/s (0 = Auto), 10–500 Mbps.
+pub const BITRATES: [u16; 8] = [0, 10, 20, 40, 80, 150, 250, 500];
+/// Lowest / highest custom frame rate a viewer may pick (30–500 fps).
+pub const MIN_FPS: u16 = 30;
+pub const MAX_FPS: u16 = crate::proto::MAX_FPS;
+/// Lowest / highest custom bitrate cap in Mbit/s (10–500 Mbps).
+pub const MIN_MBPS: u16 = 10;
+pub const MAX_MBPS: u16 = 500;
 
 /// 自动 frame rate on faster screens: the highest the menu offers.
-const AUTO_FPS_MAX: u8 = 144;
+const AUTO_FPS_MAX: u16 = MAX_FPS;
 
 /// The screen the session window is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,12 +134,12 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 impl Choice {
-    /// The frame rate to ask for on `screen`.
-    pub fn fps_on(&self, screen: Screen) -> u8 {
+    /// The frame rate to ask for on `screen` (0 = 自动 follows its refresh rate).
+    pub fn fps_on(&self, screen: Screen) -> u16 {
         match self.fps {
-            0 if screen.hz > 1 => screen.hz.min(AUTO_FPS_MAX as u16) as u8,
+            0 if screen.hz > 1 => screen.hz.min(AUTO_FPS_MAX),
             0 => 60,
-            f => f,
+            f => f.min(MAX_FPS),
         }
     }
 
@@ -131,12 +150,13 @@ impl Choice {
             Res::Short(s) => s,
             _ => 0,
         };
+        let kbps = if self.mbps == 0 { 0 } else { u32::from(self.mbps.clamp(MIN_MBPS, MAX_MBPS)) * 1000 };
         Quality {
             fit_w,
             fit_h,
             short,
             fps: self.fps_on(screen),
-            kbps: self.mbps as u32 * 1000,
+            kbps,
             yuv444: self.sharp,
             auto_fps: self.fps == 0,
         }
@@ -237,14 +257,15 @@ pub fn saved(device: &str) -> Choice {
 /// The session with `device` starts: its saved choice, or the command
 /// line's frame rate and bitrate (not saved). Before the window exists the
 /// screen is the one under the pointer.
-pub fn start(device: &str, fps: Option<u8>, mbps: Option<f64>) {
+pub fn start(device: &str, fps: Option<u16>, mbps: Option<f64>) {
     let mut choice = load(device).unwrap_or_default();
     let save = fps.is_none() && mbps.is_none();
     if let Some(f) = fps {
-        choice.fps = f;
+        // 0 stays 自动; explicit values are 30–500 fps.
+        choice.fps = if f == 0 { 0 } else { f.clamp(MIN_FPS, MAX_FPS) };
     }
     if let Some(m) = mbps {
-        choice.mbps = m.clamp(1.0, 1000.0).round() as u16;
+        choice.mbps = if m <= 0.0 { 0 } else { m.clamp(MIN_MBPS as f64, MAX_MBPS as f64).round() as u16 };
     }
     let screen = screen_at_pointer();
     log!("picture: {choice:?} on a {}x{} screen at {} Hz", screen.size.0, screen.size.1, screen.hz);
@@ -314,7 +335,7 @@ pub fn screen() -> Screen {
 }
 
 /// "Follow controller" virtual display spec matching the monitor holding the viewer window
-/// (clamped to 1280..=3840 long side, 720..=2160 short side, 60..=240 Hz, even pixels).
+/// (clamped to 1280..=7680 long side, 720..=4320 short side, 60..=240 Hz, even pixels).
 pub fn follow_vdisplay_spec() -> VdisplaySpec {
     let s = screen();
     let (mut w, mut h) = if s.size.0 >= 640 && s.size.1 >= 480 { s.size } else { (1920, 1080) };
@@ -843,11 +864,22 @@ mod tests {
     fn what_the_host_is_asked_for() {
         let screen = Screen { size: (2560, 1440), hz: 165, dpi_percent: 100 };
         let q = Choice::default().quality(screen);
-        assert_eq!((q.fit_w, q.fit_h, q.short, q.fps, q.kbps, q.yuv444, q.auto_fps), (2560, 1440, 0, 144, 0, false, true));
+        assert_eq!((q.fit_w, q.fit_h, q.short, q.fps, q.kbps, q.yuv444, q.auto_fps), (2560, 1440, 0, 165, 0, false, true));
         let q = Choice { res: Res::Short(720), fps: 30, mbps: 10, sharp: true, relay_only: false }.quality(screen);
         assert_eq!((q.fit_w, q.fit_h, q.short, q.fps, q.kbps, q.yuv444, q.auto_fps), (0, 0, 720, 30, 10_000, true, false));
         let q = Choice { res: Res::Native, fps: 120, ..Choice::default() }.quality(screen);
         assert_eq!((q.fit_w, q.fit_h, q.short, q.auto_fps), (0, 0, 0, false));
+
+        // 超级屏: 8K, 500 fps and 500 Mbps are all accepted; values past the range are clamped.
+        let q = Choice { res: Res::Short(4320), fps: 500, mbps: 500, ..Choice::default() }.quality(screen);
+        assert_eq!((q.short, q.fps, q.kbps, q.auto_fps), (4320, 500, 500_000, false));
+        let q = Choice { fps: 900, mbps: 900, ..Choice::default() }.quality(screen);
+        assert_eq!((q.fps, q.kbps), (500, 500_000));
+        let q = Choice { mbps: 5, ..Choice::default() }.quality(screen);
+        assert_eq!(q.kbps, 10_000, "custom bitrate floor is 10 Mbps");
+        // A 60 Hz panel may still be asked for 500 fps.
+        let hz60 = Screen { size: (1920, 1080), hz: 60, dpi_percent: 100 };
+        assert_eq!(Choice { fps: 500, ..Choice::default() }.quality(hz60).fps, 500);
     }
 
     #[test]
@@ -855,7 +887,8 @@ mod tests {
         let auto = Choice::default();
         assert_eq!(auto.fps_on(Screen { size: (2880, 1920), hz: 120, dpi_percent: 100 }), 120);
         assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 59, dpi_percent: 100 }), 59);
-        assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 240, dpi_percent: 100 }), 144, "at most the menu's highest");
+        assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 240, dpi_percent: 100 }), 240, "at most the menu's highest");
+        assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 600, dpi_percent: 100 }), 500, "capped at 500 fps");
         assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 0, dpi_percent: 100 }), 60, "unknown");
         assert_eq!(auto.fps_on(Screen { size: (1920, 1080), hz: 1, dpi_percent: 100 }), 60, "the hardware's default");
         let fixed = Choice { fps: 30, ..auto };

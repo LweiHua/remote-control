@@ -245,7 +245,7 @@ impl ActiveSession {
         on_poisoned_addrs: Arc<dyn Fn() + Send + Sync>,
         fit_w: u16,
         fit_h: u16,
-        fps: u8,
+        fps: u16,
         relay_only: bool,
         lobby: LobbyEndpoint,
         vdisplay: VdisplayHook,

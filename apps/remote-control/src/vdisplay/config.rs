@@ -11,9 +11,9 @@ use crate::store;
 
 pub const MAX_VIRTUAL_DISPLAYS: usize = 4;
 pub const MIN_LONG_SIDE: u16 = 1280;
-pub const MAX_LONG_SIDE: u16 = 3840;
+pub const MAX_LONG_SIDE: u16 = 7680;
 pub const MIN_SHORT_SIDE: u16 = 720;
-pub const MAX_SHORT_SIDE: u16 = 2160;
+pub const MAX_SHORT_SIDE: u16 = 4320;
 pub const MIN_HZ: u16 = 60;
 pub const MAX_HZ: u16 = 240;
 

@@ -277,19 +277,25 @@ pub fn auto_bps(w: u32, h: u32, fps: u32) -> u32 {
     let pixels = w as f64 * h as f64 / (1920.0 * 1080.0);
     let fps = fps.max(1) as f64;
     let per_fps = if fps <= 60.0 { fps / 30.0 } else { (fps / 60.0).sqrt() * 2.0 };
-    (10e6 * pixels * per_fps).clamp(2e6, 150e6) as u32
+    (10e6 * pixels * per_fps).clamp(2e6, 500e6) as u32
 }
 
 /// The frame rate to stream: what the viewer asked for, at most what this
-/// host allows and what the display shows.
-fn stream_fps(q: &Quality, cfg: &PipeConfig, refresh_hz: u32) -> u32 {
-    let wanted = if q.fps == 0 { 60 } else { q.fps as u32 };
-    wanted.min(cfg.max_fps).min(refresh_hz).max(1)
+/// host allows. It is deliberately NOT capped by the display's refresh rate:
+/// a 60 Hz panel may still be configured for up to 500 fps (超级屏).
+fn stream_fps(q: &Quality, cfg: &PipeConfig, _refresh_hz: u32) -> u32 {
+    let wanted = if q.fps == 0 { 60 } else { u32::from(q.fps) };
+    wanted.min(cfg.max_fps).min(u32::from(crate::proto::MAX_FPS)).max(1)
 }
 
 /// The highest bitrate to stream at for a `w` x `h` picture at `fps`.
+/// An explicit choice is a custom 10–500 Mbps cap; 0 = automatic.
 fn stream_bps(q: &Quality, cfg: &PipeConfig, w: u32, h: u32, fps: u32) -> u32 {
-    let chosen = if q.kbps == 0 { auto_bps(w, h, fps) } else { q.kbps.saturating_mul(1000) };
+    let chosen = if q.kbps == 0 {
+        auto_bps(w, h, fps)
+    } else {
+        q.kbps.clamp(crate::proto::MIN_KBPS, crate::proto::MAX_KBPS).saturating_mul(1000)
+    };
     chosen.min(cfg.max_bps.unwrap_or(u32::MAX)).max(1_000_000)
 }
 
@@ -1683,7 +1689,7 @@ fn stream(
         width: w as u16,
         height: h as u16,
         encoder: enc.name.clone(),
-        streaming: Streaming { fps: fps.min(255) as u8, max_kbps: max_bps / 1000, can444, yuv444, detached_display_supported: true, private_primary_switch: true, multi_touch_supported: false, host_mac: false },
+        streaming: Streaming { fps: fps.min(u32::from(crate::proto::MAX_FPS)) as u16, max_kbps: max_bps / 1000, can444, yuv444, detached_display_supported: true, private_primary_switch: true, multi_touch_supported: false, host_mac: false },
     };
     let _ = info.send(info_msg(&enc, can444));
     if let Some(name) = desktop {
@@ -2514,7 +2520,23 @@ mod tests {
         assert!((mbps(2560, 1440, 60) - 35.6).abs() < 0.1);
         assert!((mbps(1920, 1080, 120) - 28.3).abs() < 0.1);
         assert_eq!(mbps(640, 360, 30), 2.0, "at least 2 Mbps");
-        assert_eq!(mbps(7680, 4320, 144), 150.0, "at most 150 Mbps");
+        assert!((mbps(7680, 4320, 144) - 495.7).abs() < 0.5, "about 496 Mbps at 8K 144 fps");
+        assert_eq!(mbps(15360, 8640, 500), 500.0, "at most 500 Mbps");
+    }
+
+    #[test]
+    fn super_screen_accepts_8k_and_rates_above_the_panel_refresh() {
+        let cfg = PipeConfig { max_fps: 500, max_bps: None, max_width: 0, enc: EncOptions::default(), hevc: false, viewer444: false };
+        // A 60 Hz panel may still be configured for up to 500 fps.
+        assert_eq!(super::stream_fps(&Quality { fps: 500, ..Default::default() }, &cfg, 60), 500);
+        assert_eq!(super::stream_fps(&Quality { fps: 30, ..Default::default() }, &cfg, 60), 30);
+        assert_eq!(super::stream_fps(&Quality { fps: 500, ..Default::default() }, &PipeConfig { max_fps: 240, ..cfg }, 60), 240);
+        // A custom bitrate is kept within 10–500 Mbps; 0 stays automatic.
+        assert_eq!(super::stream_bps(&Quality { kbps: 500_000, ..Default::default() }, &cfg, 7680, 4320, 144), 500_000_000);
+        assert_eq!(super::stream_bps(&Quality { kbps: 75_000, ..Default::default() }, &cfg, 1920, 1080, 60), 75_000_000);
+        assert_eq!(super::stream_bps(&Quality { kbps: 5, ..Default::default() }, &cfg, 1920, 1080, 60), 10_000_000, "10 Mbps floor");
+        assert_eq!(super::stream_bps(&Quality { kbps: 900_000, ..Default::default() }, &cfg, 1920, 1080, 60), 500_000_000, "500 Mbps ceiling");
+        assert!(super::stream_bps(&Quality { kbps: 0, ..Default::default() }, &cfg, 1920, 1080, 60) >= 2_000_000, "自动 stays automatic");
     }
 
     #[test]

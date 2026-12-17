@@ -1421,6 +1421,7 @@ impl App {
                             (2560, 1440, "2560×1440"),
                             (2560, 1600, "2560×1600"),
                             (3840, 2160, "3840×2160"),
+                            (7680, 4320, "7680×4320"),
                         ] {
                             if set_chip(ui, label, parsed_w == Some(pw) && parsed_h == Some(ph)).clicked() {
                                 self.vdisp_w = pw.to_string();
@@ -1450,7 +1451,7 @@ impl App {
                     let spec_ok = match (parsed_w, parsed_h, parsed_hz) {
                         (Some(w), Some(h), Some(hz)) => crate::vdisplay::validate_spec(w, h, hz),
                         (Some(_), Some(_), None) => Err(anyhow::anyhow!("{}", tr("刷新率范围：60 到 240 Hz", "Refresh rate: 60 to 240 Hz"))),
-                        _ => Err(anyhow::anyhow!("{}", tr("分辨率范围：1280×720 到 3840×2160（横竖都可以）", "Resolution: 1280×720 to 3840×2160 (landscape or portrait)"))),
+                        _ => Err(anyhow::anyhow!("{}", tr("分辨率范围：1280×720 到 7680×4320（横竖都可以）", "Resolution: 1280×720 to 7680×4320 (landscape or portrait)"))),
                     };
                     // `.vd-err`: always 16px, so the form keeps its height.
                     let (err_rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());

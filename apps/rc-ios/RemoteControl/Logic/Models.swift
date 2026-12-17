@@ -220,11 +220,11 @@ enum VirtualDisplayKind: Int {
 
 /// Picture presets chosen in the fullscreen 更多 menu; 0 means 自动 everywhere.
 struct QualityPrefs: Equatable {
-    /// 0 自动, 1 原生, else the short side (1440 / 1080 / 720).
+    /// 0 自动, 1 原生, else the short side (720 … 4320, e.g. 1440 / 2160 / 4320).
     var resPreset = 0
-    /// 0 自动, else 30 / 60 / 120 / 144.
+    /// 0 自动, else 30 … 500 fps (a 60 Hz panel may still be configured higher).
     var fpsPreset = 0
-    /// 0 自动, else the cap in Mbps (10 / 20 / 40 / 80).
+    /// 0 自动, else the cap in Mbps (10 … 500).
     var mbpsPreset = 0
 
     struct Option: Identifiable {
@@ -233,9 +233,19 @@ struct QualityPrefs: Equatable {
         var id: Int { value }
     }
 
+    static let minFps = 30
+    static let maxFps = 500
+    static let minMbps = 10
+    static let maxMbps = 500
+    static let minShortSide = 720
+    static let maxShortSide = 4320
+
+    /// 超级屏: 720p up to 8K.
     static let resOptions: [Option] = [
         Option(value: 0, label: "自动"),
         Option(value: 1, label: "原生"),
+        Option(value: 4320, label: "8K"),
+        Option(value: 2160, label: "4K"),
         Option(value: 1440, label: "1440p"),
         Option(value: 1080, label: "1080p"),
         Option(value: 720, label: "720p"),
@@ -246,6 +256,9 @@ struct QualityPrefs: Equatable {
         Option(value: 60, label: "60 fps"),
         Option(value: 120, label: "120 fps"),
         Option(value: 144, label: "144 fps"),
+        Option(value: 240, label: "240 fps"),
+        Option(value: 360, label: "360 fps"),
+        Option(value: 500, label: "500 fps"),
     ]
     static let mbpsOptions: [Option] = [
         Option(value: 0, label: "自动"),
@@ -253,14 +266,23 @@ struct QualityPrefs: Equatable {
         Option(value: 20, label: "20M"),
         Option(value: 40, label: "40M"),
         Option(value: 80, label: "80M"),
+        Option(value: 150, label: "150M"),
+        Option(value: 250, label: "250M"),
+        Option(value: 500, label: "500M"),
     ]
 
-    /// Drops values that are not one of the presets (old or edited preferences).
+    /// Keeps in-range custom values (e.g. 90 fps / 75 Mbps) and resets out-of-range ones to 自动.
     func sanitized() -> QualityPrefs {
         var q = self
-        if !Self.resOptions.contains(where: { $0.value == q.resPreset }) { q.resPreset = 0 }
-        if !Self.fpsOptions.contains(where: { $0.value == q.fpsPreset }) { q.fpsPreset = 0 }
-        if !Self.mbpsOptions.contains(where: { $0.value == q.mbpsPreset }) { q.mbpsPreset = 0 }
+        if q.resPreset != 0 && q.resPreset != 1 {
+            q.resPreset = (Self.minShortSide...Self.maxShortSide).contains(q.resPreset) ? q.resPreset : 0
+        }
+        if q.fpsPreset != 0 {
+            q.fpsPreset = (Self.minFps...Self.maxFps).contains(q.fpsPreset) ? q.fpsPreset : 0
+        }
+        if q.mbpsPreset != 0 {
+            q.mbpsPreset = (Self.minMbps...Self.maxMbps).contains(q.mbpsPreset) ? q.mbpsPreset : 0
+        }
         return q
     }
 
@@ -283,17 +305,17 @@ struct QualityPrefs: Equatable {
         var shortSide = 0
         switch resPreset {
         case 0:
-            // Native up to 4K; the host steps down on weak links.
-            fitW = 3840
-            fitH = 2160
+            // Native up to 8K; the host steps down on weak links.
+            fitW = 7680
+            fitH = 4320
         case 1:
             break // native, never stepped down
         default:
-            shortSide = min(max(resPreset, 480), 2160)
+            shortSide = min(max(resPreset, Self.minShortSide), Self.maxShortSide)
         }
         let autoFps = fpsPreset == 0
-        let fps = autoFps ? 60 : min(max(fpsPreset, 15), 240)
-        let kbps = mbpsPreset <= 0 ? 0 : mbpsPreset * 1000
+        let fps = autoFps ? 60 : min(max(fpsPreset, Self.minFps), Self.maxFps)
+        let kbps = mbpsPreset <= 0 ? 0 : min(max(mbpsPreset, Self.minMbps), Self.maxMbps) * 1000
         return HostRequest(fitW: fitW, fitH: fitH, shortSide: shortSide, fps: fps, kbps: kbps, autoFps: autoFps)
     }
 }

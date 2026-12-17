@@ -340,12 +340,23 @@ pub(super) enum Part {
     Disconnect,
 }
 
+/// Which custom numeric field of the 画面 menu has keyboard focus.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum QField {
+    Fps,
+    Mbps,
+}
+
 /// A choice in the 画面 or 声音 menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Chip {
     Res(Res),
-    Fps(u8),
+    Fps(u16),
     Mbps(u16),
+    /// Opens the custom frame-rate field (30–500 fps).
+    FpsCustom,
+    /// Opens the custom bitrate field (10–500 Mbps).
+    MbpsCustom,
     Sharp(bool),
     RelayOnly(bool),
     AudioEnabled(bool),
@@ -359,6 +370,7 @@ impl Chip {
             Chip::Res(r) => q.res == r,
             Chip::Fps(f) => q.fps == f,
             Chip::Mbps(m) => q.mbps == m,
+            Chip::FpsCustom | Chip::MbpsCustom => false,
             Chip::Sharp(s) => q.sharp == s,
             Chip::RelayOnly(r) => q.relay_only == r,
             Chip::AudioEnabled(e) => a.enabled == e,
@@ -372,6 +384,8 @@ impl Chip {
             Chip::Res(r) => quality::choose(|c| c.res = r),
             Chip::Fps(f) => quality::choose(|c| c.fps = f),
             Chip::Mbps(m) => quality::choose(|c| c.mbps = m),
+            // The click path focuses the input field instead of choosing a preset.
+            Chip::FpsCustom | Chip::MbpsCustom => {}
             Chip::Sharp(s) => quality::choose(|c| c.sharp = s),
             Chip::RelayOnly(r) => quality::choose(|c| c.relay_only = r),
             Chip::AudioEnabled(e) => audio::config::choose(|c| c.enabled = e),
@@ -395,6 +409,9 @@ pub(super) enum MonAction {
     SetPreset(MonPreset),
     PickRes(u16, u16),
     PickHz(u16),
+    /// Fill the custom size fields from the controlling device's detected screen resolution.
+    DetectDeviceResolution,
+    ToggleBlankPhysical,
     FocusField(CreateField),
     CreateSubmit,
     InstallDriver,
@@ -586,9 +603,15 @@ pub(super) struct State {
     pub(super) mon_hover: Option<usize>,
     pub(super) mon_hover_since: Option<Instant>,
     pub(super) mon_pressed: Option<usize>,
+    /// 超级屏: also blank the host's physical monitors when the virtual display is created.
+    pub(super) mon_blank_physical: bool,
     pub(super) chips: Vec<(Chip, RECT)>,
     pub(super) chip_hover: Option<Chip>,
     pub(super) chip_pressed: Option<Chip>,
+    /// The 画面 menu's custom frame-rate / bitrate input being edited and its digits.
+    pub(super) q_field: Option<QField>,
+    pub(super) q_fps_buf: String,
+    pub(super) q_mbps_buf: String,
     /// The 声音 menu's volume sliders in this window's pixels.
     pub(super) sliders: Vec<(SliderId, SliderRects)>,
     pub(super) slider_hover: Option<SliderId>,
@@ -659,6 +682,9 @@ pub(super) fn dismiss_popup_state(s: &mut State) -> bool {
         s.slider_drag = None;
         s.mon_view = MonView::List;
         s.mon_field = None;
+        s.q_field = None;
+        s.q_fps_buf.clear();
+        s.q_mbps_buf.clear();
         s.mon_hover = None;
         s.mon_hover_since = None;
         s.mon_pressed = None;

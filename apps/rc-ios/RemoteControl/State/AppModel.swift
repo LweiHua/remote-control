@@ -147,7 +147,6 @@ final class AppModel: ObservableObject {
     }
 
     private var preferredTouchMode: TouchMode = .trackpad
-    private var controllerSpec = VirtualDisplaySpec()
     private var hasVdisplayPreferences = false
     private var autoDisplayPromptHandled = false
     private var sessionSheetPresented = false
@@ -739,11 +738,10 @@ final class AppModel: ObservableObject {
         let displayOverride = initialDisplay?.displayID
         if initialDisplay != nil { armMonitorSwitchTimeout(seconds: 45) }
         let spec = Self.controllerScreenSpec()
-        controllerSpec = VirtualDisplaySpec.followingController(width: spec.width, height: spec.height, hz: spec.hz)
         io.async {
-            // Native resolution up to 4K, with automatic step-down on weak connections.
+            // Native resolution up to 8K, with automatic step-down on weak connections.
             if let err = self.bridge.connect(
-                id: device.id, fitW: 3840, fitH: 2160, fps: 60, relayOnly: relay,
+                id: device.id, fitW: 7680, fitH: 4320, fps: 60, relayOnly: relay,
                 screenW: spec.width, screenH: spec.height, screenHz: spec.hz,
                 watchWindows: watchMode.rawValue, sessionToken: generation, displayOverride: displayOverride
             ) {
@@ -1175,7 +1173,12 @@ final class AppModel: ObservableObject {
 
     // MARK: - Virtual displays
 
-    var followingControllerSpec: VirtualDisplaySpec { controllerSpec }
+    /// 超级屏自动识别：实时读取本机当前屏幕分辨率与刷新率（旋转/窗口变化后也准确），
+    /// 并按虚拟屏驱动范围（720p–8K、60–240 Hz、偶数像素）归一化。
+    var followingControllerSpec: VirtualDisplaySpec {
+        let spec = Self.controllerScreenSpec()
+        return VirtualDisplaySpec.followingController(width: spec.width, height: spec.height, hz: spec.hz)
+    }
 
     func openCreateVirtualDisplay() {
         guard canOpenVirtualDisplay else { return }
@@ -1190,9 +1193,12 @@ final class AppModel: ObservableObject {
         creatingDisplayForNoDisplay = false
     }
 
-    func createVirtualDisplay(followController: Bool, custom: VirtualDisplaySpec?) {
+    /// 超级屏: creates a virtual display. When `blankPhysical` is on, the privacy-screen
+    /// request follows immediately (ordered on the same control stream) so the host's
+    /// physical monitors go dark while this device keeps the picture.
+    func createVirtualDisplay(followController: Bool, custom: VirtualDisplaySpec?, blankPhysical: Bool = false) {
         guard !monitorSwitch.isPending, canOpenVirtualDisplay, createVirtualDisplayOpen, vdriverStatus == .installed,
-              let spec = followController ? controllerSpec : custom, spec.isValid,
+              let spec = followController ? followingControllerSpec : custom, spec.isValid,
               let id = activeDevice?.id else { return }
         let specToSend = spec.evenDimensions
         let forNoDisplay = creatingDisplayForNoDisplay
@@ -1204,6 +1210,9 @@ final class AppModel: ObservableObject {
                 width: specToSend.width, height: specToSend.height, hz: specToSend.hz,
                 markHasAuto: forNoDisplay, isAutoKind: forNoDisplay
             )
+            if blankPhysical {
+                self.bridge.setPrivacyScreen(true)
+            }
         }
     }
 

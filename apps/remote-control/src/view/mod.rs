@@ -85,7 +85,7 @@ pub struct ViewArgs {
     /// Frames per second (0 = this screen's refresh rate), instead of this
     /// device's choice (for tests; not saved).
     #[arg(long)]
-    fps: Option<u8>,
+    fps: Option<u16>,
     /// Device key file (default: device.key in the current user's app data directory); the
     /// session signs its proof with it, unless --proof-stdin.
     #[arg(long)]

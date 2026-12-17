@@ -49,9 +49,9 @@ pub struct HostArgs {
     /// for tests): put in the device list as "my computer".
     #[arg(long)]
     pub allow: Vec<EndpointId>,
-    /// Highest frame rate to send; the viewer chooses below it (and below the
-    /// display's refresh rate).
-    #[arg(long, default_value_t = 240)]
+    /// Highest frame rate to send; the viewer chooses below it (up to 500 fps,
+    /// even above this display's refresh rate for 超级屏).
+    #[arg(long, default_value_t = 500)]
     fps: u32,
     /// Highest video bitrate in Mbit/s; default: what the viewer chose.
     #[arg(long)]
@@ -112,7 +112,7 @@ impl HostArgs {
 
     pub fn pipe_config(&self) -> PipeConfig {
         PipeConfig {
-            max_fps: self.fps.clamp(1, 240),
+            max_fps: self.fps.clamp(1, 500),
             max_bps: self.mbps.map(|m| (m.clamp(1.0, 1000.0) * 1e6) as u32),
             max_width: self.max_width,
             enc: EncOptions {

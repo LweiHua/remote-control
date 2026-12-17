@@ -278,19 +278,19 @@ pub fn auto_bps(w: u32, h: u32, fps: u32) -> u32 {
     let pixels = w as f64 * h as f64 / (1920.0 * 1080.0);
     let fps = fps.max(1) as f64;
     let per_fps = if fps <= 60.0 { fps / 30.0 } else { (fps / 60.0).sqrt() * 2.0 };
-    (10e6 * pixels * per_fps).clamp(2e6, 150e6) as u32
+    (10e6 * pixels * per_fps).clamp(2e6, 500e6) as u32
 }
 
 /// The frame rate to stream: what the viewer asked for, at most what this
 /// host allows and what the display shows.
 fn stream_fps(q: &Quality, cfg: &PipeConfig, refresh_hz: u32) -> u32 {
     let wanted = if q.fps == 0 { 60 } else { q.fps as u32 };
-    wanted.min(cfg.max_fps).min(refresh_hz).max(1)
+    wanted.min(cfg.max_fps).min(u32::from(crate::proto::MAX_FPS)).max(1)
 }
 
 /// The highest bitrate to stream at for a `w` x `h` picture at `fps`.
 fn stream_bps(q: &Quality, cfg: &PipeConfig, w: u32, h: u32, fps: u32) -> u32 {
-    let chosen = if q.kbps == 0 { auto_bps(w, h, fps) } else { q.kbps.saturating_mul(1000) };
+    let chosen = if q.kbps == 0 { auto_bps(w, h, fps) } else { q.kbps.clamp(crate::proto::MIN_KBPS, crate::proto::MAX_KBPS).saturating_mul(1000) };
     chosen.min(cfg.max_bps.unwrap_or(u32::MAX)).max(1_000_000)
 }
 
@@ -876,7 +876,7 @@ fn stream(
         height: h as u16,
         encoder: enc.name.clone(),
         streaming: Streaming {
-            fps: fps.min(255) as u8,
+            fps: fps.min(u32::from(crate::proto::MAX_FPS)) as u16,
             max_kbps: max_bps / 1000,
             can444,
             yuv444: enc.yuv444,

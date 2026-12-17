@@ -179,6 +179,13 @@ impl CursorImage {
     }
 }
 
+/// Highest frame rate a viewer may configure (the host never sends more than this).
+pub const MAX_FPS: u16 = 500;
+/// Highest video bitrate in kbit/s a viewer may configure (500 Mbps).
+pub const MAX_KBPS: u32 = 500_000;
+/// Lowest explicitly configured video bitrate in kbit/s (10 Mbps).
+pub const MIN_KBPS: u32 = 10_000;
+
 /// What the viewer wants the picture to be (its 画面 menu). The host picks
 /// the largest picture within every limit set, never larger than its display.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -188,8 +195,8 @@ pub struct Quality {
     pub fit_h: u16,
     /// The shorter side at most this (1440, 1080, 720); 0 = no limit.
     pub short: u16,
-    /// Frames per second; 0 = 60.
-    pub fps: u8,
+    /// Frames per second; 0 = 60. Up to `MAX_FPS` (even above a 60 Hz panel).
+    pub fps: u16,
     /// Highest bitrate in kbit/s; 0 = by picture size and frame rate.
     pub kbps: u32,
     /// YUV 4:4:4 if both ends can (sharp coloured text).
@@ -203,7 +210,7 @@ impl Quality {
         w.u16(self.fit_w)
             .u16(self.fit_h)
             .u16(self.short)
-            .u8(self.fps)
+            .u16(self.fps)
             .u32(self.kbps)
             .u8(self.yuv444 as u8)
             .u8(self.auto_fps as u8);
@@ -214,7 +221,7 @@ impl Quality {
             fit_w: r.u16()?,
             fit_h: r.u16()?,
             short: r.u16()?,
-            fps: r.u8()?,
+            fps: r.u16()?,
             kbps: r.u32()?,
             yuv444: r.u8()? != 0,
             auto_fps: r.u8()? != 0,
@@ -225,7 +232,7 @@ impl Quality {
 /// What the host streams now, after the viewer's `Quality`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Streaming {
-    pub fps: u8,
+    pub fps: u16,
     /// The highest bitrate, kbit/s.
     pub max_kbps: u32,
     /// Both ends can do 4:4:4 (the menu offers it).
@@ -1134,7 +1141,7 @@ impl Msg {
                 let switch = if s.private_primary_switch { INFO_PRIVATE_PRIMARY_SWITCH } else { 0 };
                 let touch = if s.multi_touch_supported { INFO_MULTI_TOUCH_SUPPORTED } else { 0 };
                 let mac = if s.host_mac { INFO_HOST_MAC } else { 0 };
-                w.u8(s.fps).u32(s.max_kbps).u8(format | detached | switch | touch | mac);
+                w.u16(s.fps).u32(s.max_kbps).u8(format | detached | switch | touch | mac);
             }
             Msg::Desktop { name } => {
                 w.str(name);
@@ -1362,7 +1369,7 @@ impl Msg {
             9 => Msg::Pong { t_us: r.u64()? },
             10 => {
                 let (width, height, encoder) = (r.u16()?, r.u16()?, r.str()?);
-                let (fps, max_kbps, f) = (r.u8()?, r.u32()?, r.u8()?);
+                let (fps, max_kbps, f) = (r.u16()?, r.u32()?, r.u8()?);
                 Msg::Info { width, height, encoder, streaming: Streaming {
                     fps, max_kbps, can444: f & 1 != 0, yuv444: f & 2 != 0,
                     detached_display_supported: f & INFO_DETACHED_DISPLAY_SUPPORTED != 0,
@@ -1633,6 +1640,8 @@ mod tests {
                 },
             },
             Msg::Quality(Quality { fit_w: 0, fit_h: 0, short: 1080, fps: 30, kbps: 5_000, yuv444: false, auto_fps: false }),
+            // 超级屏: up to 8K short side, 500 fps and 500 Mbps.
+            Msg::Quality(Quality { fit_w: 0, fit_h: 0, short: 4320, fps: 500, kbps: 500_000, yuv444: true, auto_fps: false }),
             Msg::Waiting,
             Msg::Paused { on: true },
             Msg::Paused { on: false },
@@ -1825,7 +1834,8 @@ mod tests {
     #[test]
     fn issue34_private_hello_cannot_be_mistaken_for_legacy_mobile_hello() {
         // Legacy v3 body for a default viewer, tag=1, HEVC capability, no proof.
-        let mut body = [0u8; 36];
+        // (Quality now carries a 16-bit fps, so the body is one byte longer than v3.)
+        let mut body = [0u8; 37];
         body[0] = 1;
         body[1] = CAN_HEVC;
         let normal = Msg::Hello { caps: CAN_HEVC, proof: String::new(), quality: Default::default(), vdisplay: Default::default() };

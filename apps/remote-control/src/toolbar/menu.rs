@@ -30,6 +30,40 @@ pub(super) struct Menu {
     pub(super) footer: (String, RECT),
 }
 
+/// Label of a custom numeric chip: the digits being edited, else the current value or a hint.
+fn quality_input_text(chip: Chip, st: &State) -> String {
+    let q = quality::choice();
+    match chip {
+        Chip::FpsCustom => {
+            if st.q_field == Some(QField::Fps) {
+                if st.q_fps_buf.is_empty() {
+                    tr("输入帧率 30–500", "fps 30–500").into()
+                } else {
+                    format!("{} fps", st.q_fps_buf)
+                }
+            } else if q.fps == 0 {
+                tr("自定义帧率", "Custom fps").into()
+            } else {
+                format!("{} fps", q.fps)
+            }
+        }
+        Chip::MbpsCustom => {
+            if st.q_field == Some(QField::Mbps) {
+                if st.q_mbps_buf.is_empty() {
+                    tr("输入码率 10–500", "Mbps 10–500").into()
+                } else {
+                    format!("{} Mbps", st.q_mbps_buf)
+                }
+            } else if q.mbps == 0 {
+                tr("自定义码率", "Custom Mbps").into()
+            } else {
+                format!("{} Mbps", q.mbps)
+            }
+        }
+        _ => String::new(),
+    }
+}
+
 fn mbps_text(kbps: u32) -> String {
     let m = kbps as f64 / 1000.0;
     if m < 10.0 { format!("{m:.1}") } else { format!("{m:.0}") }
@@ -59,7 +93,7 @@ fn menu_footer() -> String {
     }
 }
 
-pub(super) fn menu_layout(px: &dyn Fn(i32) -> i32) -> Menu {
+pub(super) fn menu_layout(px: &dyn Fn(i32) -> i32, st: &State) -> Menu {
     let auto = tr("自动", "Auto");
     let mut rows: Vec<(&'static str, Vec<(Chip, String)>)> = vec![
         (
@@ -79,6 +113,13 @@ pub(super) fn menu_layout(px: &dyn Fn(i32) -> i32) -> Menu {
                 .iter()
                 .map(|&v| (Chip::Mbps(v), if v == 0 { auto.into() } else { format!("{v}M") }))
                 .collect(),
+        ),
+        (
+            tr("自定义", "Custom"),
+            vec![
+                (Chip::FpsCustom, quality_input_text(Chip::FpsCustom, st)),
+                (Chip::MbpsCustom, quality_input_text(Chip::MbpsCustom, st)),
+            ],
         ),
     ];
     // Only when both computers can (YUV 4:4:4: HEVC on the graphics cards of both).
@@ -311,7 +352,12 @@ pub(super) fn paint_menu(
     let mut hits = Vec::new();
     for (chip, text, cr) in &m.chips {
         let cr = moved(cr, dx, dy);
-        let on = chip.on(&q_choice, &a_choice);
+        let mut on = chip.on(&q_choice, &a_choice);
+        if (matches!(chip, Chip::FpsCustom) && st.q_field == Some(QField::Fps))
+            || (matches!(chip, Chip::MbpsCustom) && st.q_field == Some(QField::Mbps))
+        {
+            on = true;
+        }
         let hot = st.chip_hover == Some(*chip);
         let down = hot && st.chip_pressed == Some(*chip);
         let chip_r = (cr.bottom - cr.top) / 2;

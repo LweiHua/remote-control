@@ -35,8 +35,8 @@ impl Format {
         let width = (f64::from(width) * scale) as u32 & !1;
         let height = (f64::from(height) * scale) as u32 & !1;
         ensure!(width >= 16 && height >= 16, "requested picture too small");
-        let fps = if q.fps == 0 { 60 } else { q.fps.min(60) as u32 };
-        let max_bps = if q.kbps == 0 { 20_000_000 } else { q.kbps.clamp(128, 100_000) * 1000 };
+        let fps = if q.fps == 0 { 60 } else { u32::from(q.fps.min(crate::proto::MAX_FPS)) };
+        let max_bps = if q.kbps == 0 { 20_000_000 } else { q.kbps.clamp(crate::proto::MIN_KBPS, crate::proto::MAX_KBPS) * 1000 };
         Ok(Self { width, height, fps, max_bps })
     }
 
@@ -46,7 +46,7 @@ impl Format {
             height: self.height as u16,
             encoder: "Linux FFmpeg H.264".into(),
             streaming: Streaming {
-                fps: self.fps as u8, max_kbps: self.max_bps / 1000, ..Default::default()
+                fps: self.fps.min(u32::from(crate::proto::MAX_FPS)) as u16, max_kbps: self.max_bps / 1000, ..Default::default()
             },
         }
     }

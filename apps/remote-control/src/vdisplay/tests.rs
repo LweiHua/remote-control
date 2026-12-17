@@ -258,6 +258,9 @@ fn validate_spec_checks_ranges_and_rounds_odd_down() {
     assert_eq!(validate_spec(1920, 1080, 60).unwrap(), (1920, 1080, 60));
     assert_eq!(validate_spec(3440, 1440, 100).unwrap(), (3440, 1440, 100));
     assert_eq!(validate_spec(3840, 2160, 240).unwrap(), (3840, 2160, 240));
+    // 超级屏: 720p up to 8K (7680x4320), landscape or portrait
+    assert_eq!(validate_spec(7680, 4320, 60).unwrap(), (7680, 4320, 60));
+    assert_eq!(validate_spec(4320, 7680, 60).unwrap(), (4320, 7680, 60));
     // Portrait allowed
     assert_eq!(validate_spec(1080, 2400, 120).unwrap(), (1080, 2400, 120));
     // Odd dimensions rounded down by 1
@@ -267,8 +270,8 @@ fn validate_spec_checks_ranges_and_rounds_odd_down() {
     // Out of range
     assert!(validate_spec(1024, 768, 60).is_err());
     assert!(validate_spec(1280, 600, 60).is_err());
-    assert!(validate_spec(4096, 2160, 60).is_err());
-    assert!(validate_spec(3840, 2400, 60).is_err());
+    assert!(validate_spec(7681, 4320, 60).is_err());
+    assert!(validate_spec(7680, 4321, 60).is_err());
     assert!(validate_spec(1920, 1080, 59).is_err());
     assert!(validate_spec(1920, 1080, 241).is_err());
 }

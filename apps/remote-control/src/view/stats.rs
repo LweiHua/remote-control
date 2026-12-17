@@ -415,8 +415,10 @@ fn picture_line(f: &[&str]) -> bool {
     match (f.first().copied(), res, num) {
         (Some("res"), Some(r), _) => quality::choose(|c| c.res = r),
         (Some("fps"), Some(Res::Auto), _) => quality::choose(|c| c.fps = 0),
-        (Some("fps"), _, Some(n)) if n <= 255 => quality::choose(|c| c.fps = n as u8),
-        (Some("mbps"), _, Some(n)) => quality::choose(|c| c.mbps = n),
+        (Some("fps"), _, Some(n)) if n <= crate::proto::MAX_FPS => quality::choose(|c| c.fps = n),
+        (Some("mbps"), _, Some(n)) if n == 0 || (crate::quality::MIN_MBPS..=crate::quality::MAX_MBPS).contains(&n) => {
+            quality::choose(|c| c.mbps = n)
+        }
         (Some("sharp"), _, _) if matches!(f.get(1).copied(), Some("on" | "off")) => {
             quality::choose(|c| c.sharp = f[1] == "on")
         }

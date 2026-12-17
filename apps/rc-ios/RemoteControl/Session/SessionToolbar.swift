@@ -17,6 +17,8 @@ struct SessionToolbar: View {
     @State private var lockMouseAfterDismiss = false
     @State private var rotateAfterDismiss = false
     @State private var createDisplayAfterDismiss = false
+    @State private var customFps = ""
+    @State private var customMbps = ""
     @Namespace private var glassNamespace
     @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -199,10 +201,36 @@ struct SessionToolbar: View {
                 SessionMonitorSection(model: model, onSelect: hideOptions, onCreate: createDisplay)
             }
             SessionPictureInPictureSection(model: model, onAction: hideOptions)
-            Section("画质") {
+            Section {
                 qualityPicker("分辨率", options: QualityPrefs.resOptions, value: resBinding)
-                qualityPicker("帧率", options: QualityPrefs.fpsOptions, value: fpsBinding)
-                qualityPicker("码率上限", options: QualityPrefs.mbpsOptions, value: mbpsBinding)
+                qualityPicker("帧率", options: fpsPickerOptions, value: fpsBinding)
+                qualityPicker("码率上限", options: mbpsPickerOptions, value: mbpsBinding)
+                HStack {
+                    Text("自定义帧率")
+                    Spacer()
+                    TextField("30–500", text: $customFps)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 72)
+                    Text("fps").foregroundStyle(.secondary)
+                    Button("应用") { applyCustomFps() }
+                        .disabled(customFpsValue == nil)
+                }
+                HStack {
+                    Text("自定义码率")
+                    Spacer()
+                    TextField("10–500", text: $customMbps)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 72)
+                    Text("Mbps").foregroundStyle(.secondary)
+                    Button("应用") { applyCustomMbps() }
+                        .disabled(customMbpsValue == nil)
+                }
+            } header: {
+                Text("画质")
+            } footer: {
+                Text("帧率 30–500 fps、码率 10–500 Mbps 可任意自定义；即使电脑屏幕只有 60 Hz 也允许配置更高帧率。")
             }
             if UIDevice.current.userInterfaceIdiom == .pad, isStreaming {
                 Section {
@@ -309,6 +337,53 @@ struct SessionToolbar: View {
             }
         }
         .pickerStyle(.menu)
+    }
+
+    /// Presets plus the active custom value (so the menu still shows it after an edit).
+    private var fpsPickerOptions: [QualityPrefs.Option] {
+        var options = QualityPrefs.fpsOptions
+        let value = model.quality.fpsPreset
+        if value != 0 && !options.contains(where: { $0.value == value }) {
+            options.insert(QualityPrefs.Option(value: value, label: "\(value) fps"), at: 1)
+        }
+        return options
+    }
+
+    private var mbpsPickerOptions: [QualityPrefs.Option] {
+        var options = QualityPrefs.mbpsOptions
+        let value = model.quality.mbpsPreset
+        if value != 0 && !options.contains(where: { $0.value == value }) {
+            options.insert(QualityPrefs.Option(value: value, label: "\(value)M"), at: 1)
+        }
+        return options
+    }
+
+    private var customFpsValue: Int? {
+        guard let v = Int(customFps), (QualityPrefs.minFps...QualityPrefs.maxFps).contains(v) else { return nil }
+        return v
+    }
+
+    private var customMbpsValue: Int? {
+        guard let v = Int(customMbps), (QualityPrefs.minMbps...QualityPrefs.maxMbps).contains(v) else { return nil }
+        return v
+    }
+
+    private func applyCustomFps() {
+        guard let v = customFpsValue else { return }
+        onTouch()
+        var q = model.quality
+        q.fpsPreset = v
+        model.setQuality(q)
+        customFps = ""
+    }
+
+    private func applyCustomMbps() {
+        guard let v = customMbpsValue else { return }
+        onTouch()
+        var q = model.quality
+        q.mbpsPreset = v
+        model.setQuality(q)
+        customMbps = ""
     }
 
     private var resBinding: Binding<Int> {

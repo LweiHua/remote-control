@@ -6,8 +6,9 @@ struct CreateVirtualDisplaySheet: View {
     @State private var width: String
     @State private var height: String
     @State private var hz: String
+    @State private var blankPhysical: Bool
 
-    private static let resolutions = [(1920, 1080), (2560, 1440), (2560, 1600), (3440, 1440), (3840, 2160)]
+    private static let resolutions = [(1920, 1080), (2560, 1440), (2560, 1600), (3440, 1440), (3840, 2160), (7680, 4320)]
     private static let refreshRates = [60, 90, 120, 144, 165, 240]
 
     init(model: AppModel) {
@@ -17,6 +18,7 @@ struct CreateVirtualDisplaySheet: View {
         _width = State(initialValue: String(pref.custom.width))
         _height = State(initialValue: String(pref.custom.height))
         _hz = State(initialValue: String(pref.custom.hz))
+        _blankPhysical = State(initialValue: true)
     }
 
     var body: some View {
@@ -27,6 +29,11 @@ struct CreateVirtualDisplaySheet: View {
                 }
                 if model.vdriverStatus == .installed {
                     sizeSection
+                    Section {
+                        Toggle("物理屏息屏", isOn: $blankPhysical)
+                    } footer: {
+                        Text("开启后，创建超级屏时同时关闭电脑的物理显示器并锁定其本机键鼠，画面只在本设备显示；断开连接后自动恢复。需先在电脑上把本设备设为「我的设备」。")
+                    }
                 } else {
                     driverSection
                 }
@@ -55,7 +62,7 @@ struct CreateVirtualDisplaySheet: View {
     private var sizeSection: some View {
         Section {
             Picker("尺寸", selection: $automatic) {
-                Text("跟随本机").tag(true)
+                Text("自动识别本机").tag(true)
                 Text("自定义").tag(false)
             }
             .pickerStyle(.segmented)
@@ -64,9 +71,17 @@ struct CreateVirtualDisplaySheet: View {
                 LabeledContent {
                     Text("\(spec.width)×\(spec.height) · \(spec.hz) Hz")
                 } label: {
-                    Text("本机横屏规格")
+                    Text("自动识别本机屏幕")
                 }
             } else {
+                Button {
+                    let spec = model.followingControllerSpec
+                    width = String(spec.width)
+                    height = String(spec.height)
+                    hz = String(spec.hz)
+                } label: {
+                    Label("自动识别本机分辨率", systemImage: "wand.and.stars")
+                }
                 Menu("分辨率预设") {
                     ForEach(Self.resolutions.indices, id: \.self) { index in
                         let (w, h) = Self.resolutions[index]
@@ -83,8 +98,11 @@ struct CreateVirtualDisplaySheet: View {
                 TextField("刷新率（Hz）", text: $hz).keyboardType(.numberPad)
             }
         } footer: {
-            if !automatic {
-                Text("长边 1280–3840，短边 720–2160，支持横屏和竖屏。刷新率 60–240 Hz。")
+            if automatic {
+                Text("自动识别会读取本机当前屏幕分辨率与刷新率，并按超级屏范围（720p–8K · 60–240 Hz）取整设置。")
+                    .foregroundStyle(Color.secondary)
+            } else {
+                Text("可点「自动识别本机分辨率」填入本机屏幕参数后再微调；长边 1280–7680，短边 720–4320（720p 至 8K），支持横屏和竖屏。刷新率 60–240 Hz。")
                     .foregroundStyle(custom?.isValid == true ? Color.secondary : Color.orange)
             }
         }
@@ -113,6 +131,6 @@ struct CreateVirtualDisplaySheet: View {
     }
 
     private func create() {
-        model.createVirtualDisplay(followController: automatic, custom: custom)
+        model.createVirtualDisplay(followController: automatic, custom: custom, blankPhysical: blankPhysical)
     }
 }

@@ -203,7 +203,7 @@ pub(super) async fn connect(
 async fn stream(
     conn: &Connection,
     proof: String,
-    fps: u8,
+    fps: u16,
     view_only: bool,
     ui: Shared,
     actions: Arc<Outbox>,

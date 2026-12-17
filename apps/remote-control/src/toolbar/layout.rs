@@ -938,7 +938,7 @@ fn plan_sync(st: &mut State) -> Option<SyncPlan> {
             })
         } else if st.menu {
             find(Hot::Part(Part::Quality)).map(|b| {
-                let (w, h) = menu_layout(&px).size;
+                let (w, h) = menu_layout(&px, st).size;
                 let l = (b.left - px(6)).min(origin.x + client_w - w - px(6)).max(origin.x + px(6));
                 clamp_rect(rect(l, b.bottom + px(8), l + w, b.bottom + px(8) + h), &work, px(6))
             })
@@ -1038,7 +1038,7 @@ fn popup_size(
     pal: &Pal,
 ) -> ((i32, i32), bool) {
     if st.menu {
-        (menu_layout(px).size, true)
+        (menu_layout(px, st).size, true)
     } else if st.audio_menu {
         (audio_menu_layout(px).size, true)
     } else if st.monitor_menu {
@@ -1198,7 +1198,7 @@ pub(super) fn paint_pop_window(hwnd: HWND) {
         st.mon_hits.clear();
         let at = POINT { x: 0, y: 0 };
         if st.menu {
-            let m = menu_layout(&px);
+            let m = menu_layout(&px, st);
             let (chips, sliders) = paint_menu(&c, &m, at, &px, f, st, pal);
             st.chips = chips;
             st.sliders = sliders;

@@ -273,9 +273,9 @@ final class ParityLogicTests: XCTestCase {
 
     // MARK: QualityPrefs
 
-    func testQualityAutoAsksNativeUpTo4K() {
+    func testQualityAutoAsksNativeUpTo8K() {
         let r = QualityPrefs().hostRequest
-        XCTAssertEqual(r, QualityPrefs.HostRequest(fitW: 3840, fitH: 2160, shortSide: 0, fps: 60, kbps: 0, autoFps: true))
+        XCTAssertEqual(r, QualityPrefs.HostRequest(fitW: 7680, fitH: 4320, shortSide: 0, fps: 60, kbps: 0, autoFps: true))
     }
 
     func testQualityPresetsMapLikeAndroid() {
@@ -289,8 +289,26 @@ final class ParityLogicTests: XCTestCase {
         XCTAssertEqual(q.hostRequest.shortSide, 0)
     }
 
+    func testQualitySupportsSuperScreenRangeAndCustomValues() {
+        // 超级屏: 8K resolution, 500 fps and 500 Mbps are accepted as-is.
+        var q = QualityPrefs(resPreset: 4320, fpsPreset: 500, mbpsPreset: 500)
+        XCTAssertEqual(q.hostRequest, QualityPrefs.HostRequest(fitW: 0, fitH: 0, shortSide: 4320, fps: 500, kbps: 500000, autoFps: false))
+        // Arbitrary in-range values survive sanitizing and map straight through.
+        q = QualityPrefs(resPreset: 1440, fpsPreset: 90, mbpsPreset: 75).sanitized()
+        XCTAssertEqual(q, QualityPrefs(resPreset: 1440, fpsPreset: 90, mbpsPreset: 75))
+        XCTAssertEqual(q.hostRequest.fps, 90)
+        XCTAssertEqual(q.hostRequest.kbps, 75000)
+        // Out of range values are clamped to the supported bounds.
+        let low = QualityPrefs(resPreset: 720, fpsPreset: 30, mbpsPreset: 10).hostRequest
+        XCTAssertEqual(low.shortSide, 720)
+        XCTAssertEqual(low.fps, 30)
+        XCTAssertEqual(low.kbps, 10000)
+        let high = QualityPrefs(resPreset: 9000, fpsPreset: 900, mbpsPreset: 900).sanitized()
+        XCTAssertEqual(high, QualityPrefs(), "out-of-range values fall back to 自动")
+    }
+
     func testQualitySanitizeDropsUnknownValues() {
-        let q = QualityPrefs(resPreset: 999, fpsPreset: 75, mbpsPreset: 15).sanitized()
+        let q = QualityPrefs(resPreset: 999, fpsPreset: 20, mbpsPreset: 5).sanitized()
         XCTAssertEqual(q, QualityPrefs())
     }
 

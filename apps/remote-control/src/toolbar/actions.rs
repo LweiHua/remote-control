@@ -119,12 +119,50 @@ pub fn on_privacy_changed() {
 
 pub fn wants_keyboard() -> bool {
     with(|s| {
-        ((s.monitor_menu && s.mon_view == MonView::Create)
-            || (window::no_display() && s.no_disp_create_open))
-            && s.mon_preset == MonPreset::Custom
-            && s.mon_field.is_some()
+        (s.menu && s.q_field.is_some())
+            || (((s.monitor_menu && s.mon_view == MonView::Create)
+                || (window::no_display() && s.no_disp_create_open))
+                && s.mon_preset == MonPreset::Custom
+                && s.mon_field.is_some())
     })
     .unwrap_or(false)
+}
+
+/// Clicking a custom chip seeds its field from the current choice (if any) and focuses it.
+fn focus_quality_field(s: &mut State, field: QField) {
+    let q = quality::choice();
+    match field {
+        QField::Fps => {
+            if s.q_field != Some(QField::Fps) {
+                s.q_fps_buf = if q.fps == 0 { String::new() } else { q.fps.to_string() };
+            }
+        }
+        QField::Mbps => {
+            if s.q_field != Some(QField::Mbps) {
+                s.q_mbps_buf = if q.mbps == 0 { String::new() } else { q.mbps.to_string() };
+            }
+        }
+    }
+    s.q_field = Some(field);
+}
+
+/// Enter in a custom field: applies an in-range value (30–500 fps / 10–500 Mbps) and blurs it.
+fn apply_quality_field(s: &mut State) {
+    let Some(field) = s.q_field else { return };
+    match field {
+        QField::Fps => {
+            if let Some(v) = s.q_fps_buf.trim().parse::<u16>().ok().filter(|v| (quality::MIN_FPS..=quality::MAX_FPS).contains(v)) {
+                quality::choose(|c| c.fps = v);
+                s.q_field = None;
+            }
+        }
+        QField::Mbps => {
+            if let Some(v) = s.q_mbps_buf.trim().parse::<u16>().ok().filter(|v| (quality::MIN_MBPS..=quality::MAX_MBPS).contains(v)) {
+                quality::choose(|c| c.mbps = v);
+                s.q_field = None;
+            }
+        }
+    }
 }
 
 pub fn has_modal_popup() -> bool {
@@ -136,6 +174,17 @@ pub fn on_char(ch: char) {
         return;
     }
     let updated = with(|s| {
+        if let Some(field) = s.q_field {
+            let buf = match field {
+                QField::Fps => &mut s.q_fps_buf,
+                QField::Mbps => &mut s.q_mbps_buf,
+            };
+            if buf.len() < 4 {
+                buf.push(ch);
+                return true;
+            }
+            return false;
+        }
         let Some(field) = s.mon_field else { return false };
         let (buf, max_len) = match field {
             CreateField::Width => (&mut s.mon_w_buf, 4),
@@ -157,6 +206,39 @@ pub fn on_char(ch: char) {
 
 pub fn on_key(vk: u32) {
     let handled = with(|s| {
+        if let Some(field) = s.q_field {
+            match vk {
+                0x08 => {
+                    // VK_BACK
+                    let buf = match field {
+                        QField::Fps => &mut s.q_fps_buf,
+                        QField::Mbps => &mut s.q_mbps_buf,
+                    };
+                    buf.pop();
+                    return true;
+                }
+                0x09 => {
+                    // VK_TAB: switch between the two custom fields.
+                    let next = match field {
+                        QField::Fps => QField::Mbps,
+                        QField::Mbps => QField::Fps,
+                    };
+                    focus_quality_field(s, next);
+                    return true;
+                }
+                0x0D => {
+                    // VK_RETURN
+                    apply_quality_field(s);
+                    return true;
+                }
+                0x1B => {
+                    // VK_ESCAPE: leave the field (the menu stays open).
+                    s.q_field = None;
+                    return true;
+                }
+                _ => return false,
+            }
+        }
         let Some(field) = s.mon_field else { return false };
         match vk {
             0x08 => {
@@ -188,6 +270,7 @@ pub fn on_key(vk: u32) {
             0x1B => {
                 // VK_ESCAPE
                 s.mon_field = None;
+                s.q_field = None;
                 true
             }
             _ => false,
@@ -320,9 +403,13 @@ fn open(owner: HWND) -> windows::core::Result<()> {
             mon_hover: None,
             mon_hover_since: None,
             mon_pressed: None,
+            mon_blank_physical: true,
             chips: Vec::new(),
             chip_hover: None,
             chip_pressed: None,
+            q_field: None,
+            q_fps_buf: String::new(),
+            q_mbps_buf: String::new(),
             sliders: Vec::new(),
             slider_hover: None,
             slider_drag: None,
@@ -578,6 +665,10 @@ fn submit_mon_create(st: &mut State) {
         window::set_vdisplay_error(tr("连接已断开，未发送创建请求", "Disconnected; display creation was not sent").into());
         return;
     }
+    // 超级屏: after the virtual display request, ask the host to blank its physical monitors.
+    if st.mon_blank_physical && window::privacy_allowed() && !window::privacy_screen() {
+        window::request_privacy_screen(true);
+    }
     st.mon_field = None;
     st.monitor_menu = false;
     st.mon_view = MonView::List;
@@ -678,6 +769,20 @@ pub(super) fn run_mon_action(st: &mut State, action: MonAction) -> Option<usize>
         }
         MonAction::PickHz(hz) => {
             st.mon_hz_buf = hz.to_string();
+        }
+        MonAction::DetectDeviceResolution => {
+            // 超级屏: auto-detect the controlling device's current screen resolution.
+            let spec = quality::follow_vdisplay_spec();
+            st.mon_preset = MonPreset::Custom;
+            st.mon_w_buf = spec.width.to_string();
+            st.mon_h_buf = spec.height.to_string();
+            st.mon_hz_buf = spec.hz.to_string();
+        }
+        MonAction::ToggleBlankPhysical => {
+            if !window::privacy_allowed() {
+                return None;
+            }
+            st.mon_blank_physical = !st.mon_blank_physical;
         }
         MonAction::FocusField(f) => {
             st.mon_field = Some(f);
@@ -958,6 +1063,7 @@ fn toggle_audio_menu() {
         s.more_menu = false;
         s.mon_view = MonView::List;
         s.mon_field = None;
+        s.q_field = None;
         s.chip_hover = None;
         s.sliders.clear();
         s.slider_hover = None;
@@ -983,6 +1089,7 @@ fn act(part: Part) {
                 s.more_menu = false;
                 s.mon_view = MonView::List;
                 s.mon_field = None;
+                s.q_field = None;
                 s.sliders.clear();
                 s.slider_hover = None;
                 s.slider_drag = None;
@@ -1003,6 +1110,7 @@ fn act(part: Part) {
                 s.more_menu = false;
                 s.mon_view = MonView::List;
                 s.mon_field = None;
+                s.q_field = None;
                 s.chip_hover = None;
                 s.sliders.clear();
                 s.slider_hover = None;
@@ -1023,6 +1131,7 @@ fn act(part: Part) {
                 s.audio_menu = false;
                 s.more_menu = false;
                 s.mon_field = None;
+                s.q_field = None;
                 s.mon_hover = None;
                 s.mon_hover_since = None;
                 s.mon_pressed = None;
@@ -1051,6 +1160,7 @@ fn act(part: Part) {
                 s.monitor_menu = false;
                 s.mon_view = MonView::List;
                 s.mon_field = None;
+                s.q_field = None;
                 s.mon_hover = None;
                 s.mon_hover_since = None;
                 s.mon_pressed = None;
@@ -1099,6 +1209,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         s.no_disp_create_open = false;
                         if !(s.monitor_menu && s.mon_view == MonView::Create) {
                             s.mon_field = None;
+                            s.q_field = None;
                             s.mon_hover = None;
                             s.mon_pressed = None;
                         }
@@ -1367,7 +1478,18 @@ unsafe extern "system" fn pop_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 })
                 .unwrap_or_default();
                 if let Some(c) = chip {
-                    c.choose();
+                    match c {
+                        Chip::FpsCustom => {
+                            with(|s| focus_quality_field(s, QField::Fps));
+                        }
+                        Chip::MbpsCustom => {
+                            with(|s| focus_quality_field(s, QField::Mbps));
+                        }
+                        _ => {
+                            with(|s| s.q_field = None);
+                            c.choose();
+                        }
+                    }
                     changed();
                 } else if let Some(action) = mon {
                     if let Some(index) = with(|s| run_mon_action(s, action)).flatten() {

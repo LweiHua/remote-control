@@ -721,7 +721,7 @@ pub unsafe extern "C" fn rc_connect(
         let display = (!display_override.is_null()).then(|| unsafe { rstr(display_override) });
         let res = match get_engine() {
             Some(eng) => eng.connect_with_initial_display(
-                &id, u16c(fit_w), u16c(fit_h), fps.clamp(0, 120) as u8, relay_only,
+                &id, u16c(fit_w), u16c(fit_h), fps.clamp(0, 500) as u16, relay_only,
                 u16c(screen_w), u16c(screen_h), u16c(screen_hz), watch_windows, session_token, display,
             ),
             None => Err(anyhow::anyhow!("{}", rc_mobile::i18n::tr("引擎尚未初始化", "Engine not initialized"))),
@@ -855,7 +855,7 @@ pub extern "C" fn rc_set_quality(
                 u16c(fit_w),
                 u16c(fit_h),
                 u16c(short_side),
-                fps.clamp(0, u8::MAX as i32) as u8,
+                fps.clamp(0, 500) as u16,
                 kbps.max(0) as u32,
                 yuv444,
                 auto_fps,
