@@ -308,7 +308,9 @@ final class ParityLogicTests: XCTestCase {
     }
 
     func testQualitySanitizeDropsUnknownValues() {
-        let q = QualityPrefs(resPreset: 999, fpsPreset: 20, mbpsPreset: 5).sanitized()
+        // 100 is below the 720 short-side floor, 20 fps below 30, 5 Mbps below 10.
+        // (Values like 999 are valid custom short sides in the 720–4320 range now.)
+        let q = QualityPrefs(resPreset: 100, fpsPreset: 20, mbpsPreset: 5).sanitized()
         XCTAssertEqual(q, QualityPrefs())
     }
 
