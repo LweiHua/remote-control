@@ -147,6 +147,13 @@ final class RcBridge {
         cb.on_host_mac = { ctx, token, mac in
             RcBridge.sessionMain(ctx, token: token) { $0.onHostMac(mac) }
         }
+        cb.on_gamepad_rumble = { ctx, token, slot, large, small in
+            RcBridge.sessionMain(ctx, token: token) { $0.onGamepadRumble(slot: Int(slot), large: Int(large), small: Int(small)) }
+        }
+        cb.on_gamepad_driver_status = { ctx, token, status, error in
+            let e = RcBridge.str(error)
+            RcBridge.sessionMain(ctx, token: token) { $0.onGamepadDriverStatus(Int(status), error: e) }
+        }
         let err = RcBridge.take(rc_init(filesDir, deviceName, cb))
         return err.isEmpty ? nil : err
     }
@@ -241,8 +248,8 @@ final class RcBridge {
     func setPrivacyScreen(_ on: Bool) { rc_set_privacy_screen(on) }
     func setAutoPrivacy(id: String, on: Bool) { rc_set_auto_privacy(id, on) }
 
-    func setQuality(fitW: Int, fitH: Int, shortSide: Int, fps: Int, kbps: Int, autoFps: Bool) {
-        rc_set_quality(Int32(fitW), Int32(fitH), Int32(shortSide), Int32(fps), Int32(kbps), false, autoFps)
+    func setQuality(fitW: Int, fitH: Int, shortSide: Int, fps: Int, kbps: Int, sharp: Bool, autoFps: Bool) {
+        rc_set_quality(Int32(fitW), Int32(fitH), Int32(shortSide), Int32(fps), Int32(kbps), sharp, autoFps)
     }
 
     /// Normalized 0…1 position on the streamed monitor.
@@ -267,6 +274,15 @@ final class RcBridge {
     func key(_ scan: Int, down: Bool) { rc_send_key(Int32(scan), down) }
     func text(_ s: String) { if !s.isEmpty { rc_send_text(s) } }
     func releaseAll() { rc_release_all() }
+
+    /// On-screen gamepad: one XInput snapshot. `activeMask` bit 0 plugs slot 0; 0 unplugs all.
+    func gamepadState(slot: Int, activeMask: Int, buttons: Int, lt: Int, rt: Int, lx: Int, ly: Int, rx: Int, ry: Int) {
+        rc_send_gamepad_state(Int32(slot), Int32(activeMask), Int32(buttons), Int32(lt), Int32(rt),
+                              Int32(lx), Int32(ly), Int32(rx), Int32(ry))
+    }
+
+    /// Asks the host to install its ViGEmBus virtual gamepad driver (status comes back by callback).
+    func installGamepadDriver() { rc_install_gamepad_driver() }
 
     /// Sends a local clipboard payload (`format`: 1 = UTF-8 text, 2 = PNG image).
     func sendClipboard(format: UInt8, data: Data) {

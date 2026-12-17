@@ -57,12 +57,16 @@ typedef struct RcCallbacks {
     void (*on_host_mac)(void *ctx, uint64_t session_token, bool mac);
     void (*on_file_pending)(void *ctx, const char *json);
     void (*on_file_transfers_updated)(void *ctx, const char *json);
+    /// Optional. Host's virtual gamepad rumble: motor strengths 0..=255.
+    void (*on_gamepad_rumble)(void *ctx, uint64_t session_token, int32_t slot, int32_t large_motor, int32_t small_motor);
+    /// Optional. ViGEmBus gamepad driver install status (0 not installed, 1 installing, 2 installed, 3 failed).
+    void (*on_gamepad_driver_status)(void *ctx, uint64_t session_token, int32_t status, const char *error);
 } RcCallbacks;
 
 #ifdef __cplusplus
-static_assert(sizeof(RcCallbacks) == 28 * sizeof(void *), "Unexpected RcCallbacks layout");
+static_assert(sizeof(RcCallbacks) == 30 * sizeof(void *), "Unexpected RcCallbacks layout");
 #else
-_Static_assert(sizeof(RcCallbacks) == 28 * sizeof(void *), "Unexpected RcCallbacks layout");
+_Static_assert(sizeof(RcCallbacks) == 30 * sizeof(void *), "Unexpected RcCallbacks layout");
 #endif
 
 void rc_string_free(char *s);
@@ -151,6 +155,12 @@ void rc_send_wheel(int32_t delta, bool horizontal);
 void rc_send_key(int32_t scan, bool down);
 void rc_send_text(const char *text);
 void rc_release_all(void);
+/// On-screen gamepad: one XInput snapshot. slot 0..=3, active_mask bit per plugged slot (0 unplugs all),
+/// buttons XInput bitmask (GP_*), triggers 0..=255, sticks -32768..=32767 (Y up positive).
+void rc_send_gamepad_state(int32_t slot, int32_t active_mask, int32_t buttons, int32_t lt, int32_t rt,
+                           int32_t lx, int32_t ly, int32_t rx, int32_t ry);
+/// Asks the host to install its ViGEmBus virtual gamepad driver.
+void rc_install_gamepad_driver(void);
 /// Sends local clipboard data to the host (format: 1 = UTF-8 text, 2 = PNG image).
 void rc_send_clipboard(uint8_t format, const uint8_t *data, size_t len);
 

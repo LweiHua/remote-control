@@ -15,6 +15,7 @@ struct SessionView: View {
     @StateObject private var screen = ScreenController()
     @StateObject private var modifiers = KeyModifiers()
     @State private var keyBarOpen = false
+    @State private var gamepadOpen = false
     @State private var toolbarDimmed = false
     @State private var dimWork: DispatchWorkItem?
     @State private var lastToolbarWake: TimeInterval = 0
@@ -64,10 +65,12 @@ struct SessionView: View {
                             model: model,
                             screen: screen,
                             keyBarOpen: keyBarOpen && isStreaming,
+                            gamepadOpen: gamepadOpen && isStreaming,
                             dimmed: toolbarDimmed && isStreaming,
                             isStreaming: isStreaming,
                             onTouch: { wakeToolbar() },
-                            onKeyboard: { toggleKeyBar() }
+                            onKeyboard: { toggleKeyBar() },
+                            onGamepad: { toggleGamepad() }
                         )
                         if keyBarOpen && isStreaming {
                             KeyBar(model: model, modifiers: modifiers, draft: model.draftBinding(for: model.activeDevice?.id ?? ""), onClose: { closeKeyBar() }, onReleaseFocus: { screen.focusScreen() }, beforeRemoteInput: { screen.flushPendingTap() })
@@ -123,6 +126,11 @@ struct SessionView: View {
                 wheels
             }
 
+            if isStreaming && gamepadOpen && !screen.capturingMouse {
+                VirtualGamepadView(onClose: { closeGamepad() })
+                    .transition(.opacity)
+            }
+
             SessionToast(message: model.toast, clearsWheel: isStreaming, bottomObstruction: keyboardObstruction)
         }
         .ignoresSafeArea(.keyboard)
@@ -155,6 +163,7 @@ struct SessionView: View {
         .onChange(of: keyBarOpen) { _ in wakeToolbar() }
         .onChange(of: isStreaming) { streaming in
             if !streaming && keyBarOpen { closeKeyBar(restoreFocus: false) }
+            if !streaming && gamepadOpen { gamepadOpen = false }
         }
     }
 
@@ -241,6 +250,20 @@ struct SessionView: View {
                 keyBarOpen = true
             }
         }
+    }
+
+    private func toggleGamepad() {
+        guard isStreaming else { return }
+        if gamepadOpen {
+            closeGamepad()
+        } else {
+            if keyBarOpen { closeKeyBar(restoreFocus: false) }
+            withAnimation(keyBarAnimation) { gamepadOpen = true }
+        }
+    }
+
+    private func closeGamepad() {
+        withAnimation(keyBarAnimation) { gamepadOpen = false }
     }
 
     private func closeKeyBar(restoreFocus: Bool = true) {

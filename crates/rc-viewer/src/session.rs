@@ -23,7 +23,7 @@ use rc_net::select::same_relay;
 use rc_proto::{
     i18n::{is_english, tr, tr_for},
     proto::{
-        ALPN, AudioCfg, CAN_HEVC, CLOSE_BUSY, CLOSE_DENIED, CLOSE_DISCONNECTED, CLOSE_HANDOFF,
+        ALPN, AudioCfg, CAN_HEVC, CAN_HEVC444, CLOSE_BUSY, CLOSE_DENIED, CLOSE_DISCONNECTED, CLOSE_HANDOFF,
         CLOSE_CAPTURE_FAILED, CLOSE_DISPLAY_UNAVAILABLE, CLOSE_LOCKED, CLOSE_NO_ANSWER, CLOSE_NO_DIRECT, CLOSE_NOT_MET, CLOSE_SHUTDOWN,
         CLOSE_STOPPED, CursorImage, HINT_ELEVATED, HINT_LOCKED, HINT_MAC_PERMISSION,
         HINT_NO_DISPLAY, HINT_NONE, HINT_RDP, HINT_UAC, Msg, Quality, STREAM_AUDIO, STREAM_AUX,
@@ -813,7 +813,7 @@ impl Peer {
             vdisplay.auto_mode = 0;
         }
         let hello = Msg::Hello {
-            caps: CAN_HEVC | if cfg!(target_os = "android") { rc_proto::proto::CAN_RELATIVE_MOUSE } else { 0 },
+            caps: CAN_HEVC | CAN_HEVC444 | if cfg!(target_os = "android") { rc_proto::proto::CAN_RELATIVE_MOUSE } else { 0 },
             proof: line.proof.clone(),
             quality: vs.quality,
             vdisplay,

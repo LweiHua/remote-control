@@ -226,6 +226,8 @@ struct QualityPrefs: Equatable {
     var fpsPreset = 0
     /// 0 自动, else the cap in Mbps (10 … 500).
     var mbpsPreset = 0
+    /// 文字清晰: ask the host for HEVC 4:4:4 (needs a host encoder and a device decoder that can).
+    var sharp = false
 
     struct Option: Identifiable {
         let value: Int

@@ -621,7 +621,8 @@ final class RemoteScreenView: UIView {
         let gain = TrackpadCurve.gain(speed: speed, overInteractive: cursorMetaKind != 0)
         // Same thumb travel moves the same number of host pixels on both axes.
         let hostPerPoint = min(sw / effW, sh / effH)
-        let step = 1.15 * gain * hostPerPoint
+        // Phones/iPads felt about twice as fast as a real trackpad at 1.15; 0.6 keeps slow moves precise.
+        let step = 0.6 * gain * hostPerPoint
         cursorNorm = CGPoint(
             x: ViewMapping.clamp01(cursorNorm.x + dx * step / sw),
             y: ViewMapping.clamp01(cursorNorm.y + dy * step / sh)

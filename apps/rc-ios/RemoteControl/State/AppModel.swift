@@ -207,7 +207,8 @@ final class AppModel: ObservableObject {
         quality = QualityPrefs(
             resPreset: defaults.integer(forKey: "quality_res"),
             fpsPreset: defaults.integer(forKey: "quality_fps"),
-            mbpsPreset: defaults.integer(forKey: "quality_mbps")
+            mbpsPreset: defaults.integer(forKey: "quality_mbps"),
+            sharp: defaults.bool(forKey: "quality_sharp")
         ).sanitized()
         bridge.model = self
         audioPlayer.onMediaServicesReset = { [weak self] in
@@ -1154,6 +1155,7 @@ final class AppModel: ObservableObject {
         defaults.set(q.resPreset, forKey: "quality_res")
         defaults.set(q.fpsPreset, forKey: "quality_fps")
         defaults.set(q.mbpsPreset, forKey: "quality_mbps")
+        defaults.set(q.sharp, forKey: "quality_sharp")
         syncHostQuality()
     }
 
@@ -1167,8 +1169,32 @@ final class AppModel: ObservableObject {
     private func sendHostQuality(_ req: QualityPrefs.HostRequest) {
         bridge.setQuality(
             fitW: req.fitW, fitH: req.fitH, shortSide: req.shortSide,
-            fps: req.fps, kbps: req.kbps, autoFps: req.autoFps
+            fps: req.fps, kbps: req.kbps, sharp: quality.sharp, autoFps: req.autoFps
         )
+    }
+
+    // MARK: - On-screen gamepad
+
+    /// The host's virtual gamepad wants rumble: light haptic feedback on this device.
+    func onGamepadRumble(slot: Int, large: Int, small: Int) {
+        let strength = max(large, small)
+        guard strength > 0 else { return }
+        let generator = UIImpactFeedbackGenerator(style: strength >= 128 ? .medium : .light)
+        generator.impactOccurred(intensity: CGFloat(min(strength, 255)) / 255.0)
+    }
+
+    /// ViGEmBus virtual gamepad driver status on the host: 0 not installed, 1 installing, 2 installed, 3 failed.
+    func onGamepadDriverStatus(_ status: Int, error: String) {
+        switch status {
+        case 1:
+            showToast("正在电脑上安装手柄驱动（ViGEmBus）…")
+        case 2:
+            showToast("手柄驱动已安装，可以开始游戏了")
+        case 3:
+            showToast(error.isEmpty ? "手柄驱动安装失败" : error)
+        default:
+            break
+        }
     }
 
     // MARK: - Virtual displays

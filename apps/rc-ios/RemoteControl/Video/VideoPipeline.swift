@@ -23,9 +23,9 @@ final class VideoPipeline {
     /// attach or position the layer, preventing fading-out views from stealing it during transitions.
     private(set) weak var currentHost: UIView?
 
-    /// Limit queued input across parsing and the main queue. Leave one extra slot for a
-    /// recovery keyframe rather than accumulating latency during a stall.
-    private static let maxInFlight = 4
+    /// Limit queued input across parsing and the main queue. Only one frame of slack so a slow
+    /// decode never builds a latency queue; the extra slot is for a recovery keyframe.
+    private static let maxInFlight = 2
     /// While waiting for a keyframe, ask again this often: a still screen sends no frames, so a
     /// lost or undecodable recovery keyframe would otherwise never be retried.
     private static let keyRetryInterval: CFTimeInterval = 1.5

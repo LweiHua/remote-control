@@ -10,8 +10,10 @@ struct SessionToolbar: View {
     let keyBarOpen: Bool
     let dimmed: Bool
     let isStreaming: Bool
+    let gamepadOpen: Bool
     let onTouch: () -> Void
     let onKeyboard: () -> Void
+    let onGamepad: () -> Void
 
     @State private var showingOptions = false
     @State private var lockMouseAfterDismiss = false
@@ -75,6 +77,11 @@ struct SessionToolbar: View {
                 .floatingGlass(in: Circle(), interactive: true, tint: keyboardTint)
                 .glassID("keyboard", in: glassNamespace)
 
+            gamepadButton
+                .overlay { borderIfNeeded(Circle()) }
+                .floatingGlass(in: Circle(), interactive: true, tint: gamepadTint)
+                .glassID("gamepad", in: glassNamespace)
+
             moreMenu
                 .overlay { borderIfNeeded(Circle()) }
                 .floatingGlass(in: Circle(), interactive: true)
@@ -94,6 +101,9 @@ struct SessionToolbar: View {
             divider
             keyboardButton
                 .background(keyboardFallbackFill, in: Circle())
+            divider
+            gamepadButton
+                .background(gamepadFallbackFill, in: Circle())
             divider
             moreMenu
         }
@@ -167,6 +177,19 @@ struct SessionToolbar: View {
         .accessibilityHint(keyBarOpen ? "收起键盘栏" : "打开快捷键、文字输入和电脑键盘")
     }
 
+    private var gamepadButton: some View {
+        Button {
+            onTouch()
+            onGamepad()
+        } label: {
+            iconLabel("手柄", systemImage: gamepadOpen ? "gamecontroller.fill" : "gamecontroller")
+        }
+        .buttonStyle(.plain)
+        .disabled(!isStreaming)
+        .accessibilityAddTraits(gamepadOpen ? .isSelected : [])
+        .accessibilityHint(gamepadOpen ? "收起虚拟手柄" : "打开屏幕虚拟手柄控制电脑游戏")
+    }
+
     private var moreMenu: some View {
         Button {
             onTouch()
@@ -205,6 +228,7 @@ struct SessionToolbar: View {
                 qualityPicker("分辨率", options: QualityPrefs.resOptions, value: resBinding)
                 qualityPicker("帧率", options: fpsPickerOptions, value: fpsBinding)
                 qualityPicker("码率上限", options: mbpsPickerOptions, value: mbpsBinding)
+                Toggle("文字清晰（4:4:4）", isOn: sharpBinding)
                 HStack {
                     Text("自定义帧率")
                     Spacer()
@@ -230,7 +254,27 @@ struct SessionToolbar: View {
             } header: {
                 Text("画质")
             } footer: {
-                Text("帧率 30–500 fps、码率 10–500 Mbps 可任意自定义；即使电脑屏幕只有 60 Hz 也允许配置更高帧率。")
+                Text("帧率 30–500 fps、码率 10–500 Mbps 可任意自定义；即使电脑屏幕只有 60 Hz 也允许配置更高帧率。文字清晰（4:4:4）需要电脑的硬件编码器和本机解码器都支持 HEVC 4:4:4，不支持时会退回普通色彩。")
+            }
+            if isStreaming {
+                Section {
+                    Button {
+                        hideOptions()
+                        onKeyboard()
+                    } label: {
+                        Label("虚拟键盘", systemImage: "keyboard")
+                    }
+                    Toggle("虚拟手柄", isOn: gamepadBinding)
+                    Button {
+                        RcBridge.shared.installGamepadDriver()
+                    } label: {
+                        Label("安装手柄驱动", systemImage: "gamecontroller")
+                    }
+                } header: {
+                    Text("输入")
+                } footer: {
+                    Text("虚拟键盘打开快捷键、文字输入和电脑全键盘；虚拟手柄把屏幕上的摇杆和按键作为 Xbox 手柄发给电脑，首次使用需在电脑上安装 ViGEmBus 驱动。")
+                }
             }
             if UIDevice.current.userInterfaceIdiom == .pad, isStreaming {
                 Section {
@@ -314,6 +358,15 @@ struct SessionToolbar: View {
     /// The same open-state signal for the pre-iOS 26 capsule, as a fill inside the material.
     private var keyboardFallbackFill: Color {
         keyBarOpen ? Theme.Colors.onGlassActive : Color.clear
+    }
+
+    /// Accent glass on the gamepad button while the on-screen gamepad is open.
+    private var gamepadTint: Color? {
+        gamepadOpen ? Color.accentColor : nil
+    }
+
+    private var gamepadFallbackFill: Color {
+        gamepadOpen ? Theme.Colors.onGlassActive : Color.clear
     }
 
     /// "电脑名 · 主屏 1", or the focused window's app instead of the computer.
@@ -410,6 +463,22 @@ struct SessionToolbar: View {
             var q = model.quality
             q.mbpsPreset = v
             model.setQuality(q)
+        })
+    }
+
+    private var sharpBinding: Binding<Bool> {
+        Binding(get: { model.quality.sharp }, set: { v in
+            onTouch()
+            var q = model.quality
+            q.sharp = v
+            model.setQuality(q)
+        })
+    }
+
+    private var gamepadBinding: Binding<Bool> {
+        Binding(get: { gamepadOpen }, set: { v in
+            onTouch()
+            if v != gamepadOpen { onGamepad() }
         })
     }
 

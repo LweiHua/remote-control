@@ -95,9 +95,17 @@ pub struct RcCallbacks {
     pub on_host_mac: Option<extern "C" fn(ctx: *mut c_void, session_token: u64, mac: bool)>,
     pub on_file_pending: Option<extern "C" fn(ctx: *mut c_void, json: *const c_char)>,
     pub on_file_transfers_updated: Option<extern "C" fn(ctx: *mut c_void, json: *const c_char)>,
+    /// Optional. Host's virtual gamepad rumble: motor strengths `0..=255`.
+    pub on_gamepad_rumble: Option<extern "C" fn(
+        ctx: *mut c_void, session_token: u64, slot: i32, large_motor: i32, small_motor: i32,
+    )>,
+    /// Optional. ViGEmBus gamepad driver install status (`GDRIVER_*`).
+    pub on_gamepad_driver_status: Option<extern "C" fn(
+        ctx: *mut c_void, session_token: u64, status: i32, error: *const c_char,
+    )>,
 }
 
-const _: () = assert!(size_of::<RcCallbacks>() == 28 * size_of::<usize>());
+const _: () = assert!(size_of::<RcCallbacks>() == 30 * size_of::<usize>());
 
 // SAFETY: the app promises `ctx` may be used from any thread and stays valid for callbacks
 // already in flight even when the table is replaced.
@@ -316,6 +324,19 @@ impl Callback for CCallback {
         let cb = self.current();
         let Some(callback) = cb.on_host_mac else { return };
         callback(cb.ctx, session_token, mac);
+    }
+
+    fn on_gamepad_rumble(&self, session_token: u64, slot: i32, large_motor: i32, small_motor: i32) {
+        let cb = self.current();
+        let Some(callback) = cb.on_gamepad_rumble else { return };
+        callback(cb.ctx, session_token, slot, large_motor, small_motor);
+    }
+
+    fn on_gamepad_driver_status(&self, session_token: u64, status: i32, error: &str) {
+        let cb = self.current();
+        let Some(callback) = cb.on_gamepad_driver_status else { return };
+        let e = cs(error);
+        callback(cb.ctx, session_token, status, e.as_ptr());
     }
 }
 
@@ -953,6 +974,50 @@ pub extern "C" fn rc_release_all() {
     })
 }
 
+/// Sends one on-screen gamepad snapshot to the host. `slot`: 0..=3; `active_mask`: bit per
+/// plugged slot (`0` unplugs all); `buttons`: XInput bitmask (`GP_*`); triggers 0..=255;
+/// sticks -32768..=32767 (Y up positive).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn rc_send_gamepad_state(
+    slot: i32,
+    active_mask: i32,
+    buttons: i32,
+    lt: i32,
+    rt: i32,
+    lx: i32,
+    ly: i32,
+    rx: i32,
+    ry: i32,
+) {
+    ffi(|| (), || {
+        if let Some(eng) = get_engine() {
+            eng.send_gamepad_state(rc_proto::proto::GamepadState {
+                slot: slot.clamp(0, 3) as u8,
+                active_mask: active_mask.clamp(0, 0x0F) as u8,
+                buttons: buttons.clamp(0, u16::MAX as i32) as u16,
+                lt: lt.clamp(0, u8::MAX as i32) as u8,
+                rt: rt.clamp(0, u8::MAX as i32) as u8,
+                lx: lx.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+                ly: ly.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+                rx: rx.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+                ry: ry.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
+            });
+        }
+    })
+}
+
+/// Asks the host to install its virtual gamepad driver (ViGEmBus); progress arrives on
+/// `on_gamepad_driver_status`.
+#[unsafe(no_mangle)]
+pub extern "C" fn rc_install_gamepad_driver() {
+    ffi(|| (), || {
+        if let Some(eng) = get_engine() {
+            eng.install_gamepad_driver();
+        }
+    })
+}
+
 /// Sends a local clipboard payload to the connected host (`format`: 1 = UTF-8 text, 2 = PNG).
 ///
 /// # Safety
@@ -1177,6 +1242,8 @@ mod tests {
             on_host_mac: None,
             on_file_pending: None,
             on_file_transfers_updated: None,
+            on_gamepad_rumble: None,
+            on_gamepad_driver_status: None,
         };
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
